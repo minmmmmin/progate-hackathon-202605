@@ -4,6 +4,7 @@ import { ArrowLeft, ImagePlus, MapPin, Store, Type } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { adminFetch } from "@/lib/adminFetch";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
@@ -61,7 +62,7 @@ export default function NewSpotPage() {
     formData.append("stallholder", stallholder.trim());
 
     try {
-      const res = await fetch("/api/booths", { method: "POST", body: formData });
+      const res = await adminFetch("/api/booths", { method: "POST", body: formData });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { message?: string } | null;
         setError(body?.message ?? "登録に失敗しました");
