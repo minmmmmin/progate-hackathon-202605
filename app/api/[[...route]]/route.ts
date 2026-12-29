@@ -1,6 +1,7 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import { handle } from "hono/vercel";
 import { Scalar } from "@scalar/hono-api-reference";
+import { requireAdmin } from "@/lib/adminAuth";
 import { getSupabaseAdmin, supabase } from "@/lib/supabase";
 import {
   createBoothRoute,
@@ -16,8 +17,21 @@ const app = new OpenAPIHono().basePath("/api");
 
 const STAMPS_BUCKET = "stamps";
 
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
+// アップロードを許可する画像形式と保存時の拡張子（スクリプトを含められる SVG は許可しない）
+const IMAGE_EXTENSIONS = new Map([
+  ["image/png", ".png"],
+  ["image/jpeg", ".jpg"],
+  ["image/webp", ".webp"],
+  ["image/gif", ".gif"],
+]);
+
 // 混雑状況の算出に使う直近の時間範囲（分）
 const CONGESTION_WINDOW_MINUTES = 120;
+
+// ブースの閲覧（GET）以外は管理者のみ
+app.use("/booths/*", (c, next) => (c.req.method === "GET" ? next() : requireAdmin(c, next)));
 
 // ユーザー作成
 app.openapi(createUserRoute, async (c) => {
@@ -37,7 +51,7 @@ app.openapi(createUserRoute, async (c) => {
 app.openapi(getMyStampsRoute, async (c) => {
   const { "x-user-id": userId } = c.req.valid("header");
 
-  const { data, error } = await supabase
+  const { data, error } = await getSupabaseAdmin()
     .from("scan_logs")
     .select("scanned_at, booth:booths ( id, stamp_url, title, room, stallholder )")
     .eq("user_id", userId)
@@ -69,7 +83,7 @@ app.openapi(getBoothsRoute, async (c) => {
   // 直近のスキャン数をブースごとに集計
   const since = new Date(Date.now() - CONGESTION_WINDOW_MINUTES * 60 * 1000).toISOString();
 
-  const { data: scanLogs, error: scanError } = await supabase
+  const { data: scanLogs, error: scanError } = await getSupabaseAdmin()
     .from("scan_logs")
     .select("booth_id")
     .gte("scanned_at", since);
@@ -107,14 +121,22 @@ app.openapi(createBoothRoute, async (c) => {
     return c.json({ message: "必須項目が不足しています" }, 400);
   }
 
-  const extension = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")) : "";
+  const extension = IMAGE_EXTENSIONS.get(file.type);
+  if (!extension) {
+    return c.json({ message: "PNG・JPEG・WebP・GIF の画像を選択してください" }, 400);
+  }
+
+  if (file.size > MAX_IMAGE_BYTES) {
+    return c.json({ message: "画像サイズは 5MB 以下にしてください" }, 400);
+  }
+
   const filePath = `booths/${crypto.randomUUID()}${extension}`;
 
   const supabaseAdmin = getSupabaseAdmin();
   const { error: uploadError } = await supabaseAdmin.storage
     .from(STAMPS_BUCKET)
     .upload(filePath, file, {
-      contentType: file.type || "application/octet-stream",
+      contentType: file.type,
       upsert: false,
     });
 

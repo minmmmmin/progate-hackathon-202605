@@ -7,6 +7,7 @@ import { Card } from "../../_components/ui/Card";
 import useSWR from "swr";
 import Image from "next/image";
 import { BoothWithCongestion } from "@/schemas";
+import { adminFetch } from "@/lib/adminFetch";
 import { useToast } from "@/hooks/useToast";
 import { QrCodeDialog } from "./QrCodeDialog";
 import { SpotEditDialog } from "./SpotEditDialog";
@@ -66,7 +67,7 @@ export const SpotListCard = () => {
   const handleEditSubmit = async (input: { title: string; room: string; stallholder: string }) => {
     if (!editSpot) return;
     try {
-      const res = await fetch(`/api/booths/${editSpot.id}`, {
+      const res = await adminFetch(`/api/booths/${editSpot.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
@@ -87,7 +88,7 @@ export const SpotListCard = () => {
     if (!window.confirm(`「${spot.title}」を削除しますか？`)) return;
     setDeletingId(spot.id);
     try {
-      const res = await fetch(`/api/booths/${spot.id}`, { method: "DELETE" });
+      const res = await adminFetch(`/api/booths/${spot.id}`, { method: "DELETE" });
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
         throw new Error(json?.message ?? "削除に失敗しました");
